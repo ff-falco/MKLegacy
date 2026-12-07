@@ -1,80 +1,81 @@
-// models/Tournament.js
 import mongoose from "mongoose";
-import { type } from "os";
 
+// Risultato definitivo di un giocatore in una gara (storico in participant.results).
 const ResultSchema = new mongoose.Schema({
-  serie: Number,
-  station: Number,
-  position: Number,
+  serie: Number, // serie in cui ha corso (1 = Serie A)
+  station: Number, // postazione (console) in cui ha corso
+  position: Number, // piazzamento
+  startingposition: Number, // nextposition che aveva a inizio gara (serve al rewind)
+  nextserie: Number, // dove è stato mandato per la gara dopo
   nextposition: Number,
-  nextserie: Number,
   points: Number,
-  manual: {type: Boolean, default : false },
-  startingposition: Number,
-  mapName: String,
+  manual: { type: Boolean, default: false }, // punteggio inserito a mano
 });
 
+// Risultato della gara in corso, non ancora confermato con "Prossima gara".
 const TemporaryResultSchema = new mongoose.Schema({
   nickname: String,
   serie: Number,
+  station: Number, // postazione (riga della serie) in cui ha corso
   position: Number,
-  nextposition: Number, // Questo campo non sembra essere inviato, ma lo teniamo per ora
-  nextserie: Number, // Questo campo non sembra essere inviato, ma lo teniamo per ora
-  
-  // Sostituiamo 'beer' con 'isManualScore'
-  manual: { type: Boolean, default: false }, 
-  
-  // Sostituiamo 'points' (che era ambiguo) con 'manualScore'
-  // Usiamo 'null' come default per indicare "non impostato"
-  manualScore: { type: Number, default: null }, 
-  
   startingposition: Number,
+  nextposition: Number, // usati solo durante il calcolo delle qualifiche
+  nextserie: Number,
+  manual: { type: Boolean, default: false },
+  manualScore: { type: Number, default: null }, // null = non impostato
 });
 
 const ParticipantSchema = new mongoose.Schema({
-  id: Number,
   name: String,
-  nickname: String,
-  chatId: Number,
-  hasPhone: { type: Boolean, default: false },
-  seeding: { type: Number, default: null },
+  nickname: String, // identifica il giocatore in tutto il torneo: deve essere unico
+  seeding: { type: Number, default: null }, // null = senza seeding
   results: { type: [ResultSchema], default: [] },
-  nextserie: { type: Number, default: 1 },
-  nextposition: { type: Number, default: 1 },
+  nextserie: { type: Number, default: 1 }, // serie della prossima gara
+  nextposition: { type: Number, default: 1 }, // posizione di partenza della prossima gara
   points: { type: Number, default: 0 },
+});
+
+const TierSchema = new mongoose.Schema({
+  tierName: { type: String, required: true },
+  probQualifica: { type: Number, required: true }, // peso nella gara 1
+  probInterna: { type: Number, required: true }, // peso nelle gare intermedie
+  probFinale: { type: Number, required: true }, // peso nell'ultima gara
+  mapNames: { type: [String], default: [] }, // nomi file delle mappe
 });
 
 const TournamentSchema = new mongoose.Schema({
   code: { type: String, required: true, unique: true },
   name: { type: String, required: true },
   date: { type: String, required: true },
-  totalPlayers: { type: Number, required: true }, // <-- deve esserci
-  stations: { type: Number, required: true },
+  totalPlayers: { type: Number, required: true },
+  stations: { type: Number, required: true }, // postazioni = giocatori per serie
+  maxraces: { type: Number, default: 2 }, // gara 1 = qualifiche, ultima = finale
   participants: { type: [ParticipantSchema], default: [] },
+
+  // Fasi: creato → started (pre-torneo) → reviewed (gare in corso)
   started: { type: Boolean, default: false },
   reviewed: { type: Boolean, default: false },
-  race: { type: Number, default: 1 },
-  temporaryResults: { type: [TemporaryResultSchema], default: [] },
-  stationsPositions:{type: [Number], default: []},
+  race: { type: Number, default: 1 }, // gara corrente; > maxraces = torneo finito
+
+  // Regole impostate nel pre-torneo
   seriesCount: { type: Number, default: 0 },
-  seriesIncrement:{ type: Number, default: 0 },
-  seriesThreshold:{ type: Number, default: 0 },
-  maxraces: { type: Number, default: 2 },
-  finaleincrement: { type: [Number], default: [] },
-  tierList: [
-    {
-      tierName: { type: String, required: true },
-      probQualifica: { type: Number, required: true },
-      probInterna: { type: Number, required: true },
-      probFinale: { type: Number, required: true },
-      mapNames: { type: [String], default: [] }
-    }
-  ],
-  tierCode: { type: String, default: "" },
-  temporaryMaps: { type: [String], default: [] },
-  selectedMap: { type: String, default: "" },
-  chosenMaps: { type: [String], default: [] },
-  possibleMaps: { type: [[String]], default: [[]] },
+  seriesIncrement: { type: Number, default: 0 }, // bonus punti per serie
+  seriesThreshold: { type: Number, default: 0 }, // quanti salgono/scendono per serie
+  finaleincrement: { type: [Number], default: [] }, // moltiplicatore finale per serie
+
+  // Gara in corso
+  temporaryResults: { type: [TemporaryResultSchema], default: [] },
+  // Piazzamenti alle postazioni nell'ultima serie giocata ("stato delle console"):
+  // decide in che postazione siede ognuno nella serie successiva.
+  stationsPositions: { type: [Number], default: [] },
+
+  // Mappe
+  tierList: { type: [TierSchema], default: [] },
+  tierCode: { type: String, default: "" }, // codice tier list usato alla creazione
+  temporaryMaps: { type: [String], default: [] }, // le 4 proposte per la gara in corso
+  selectedMap: { type: String, default: "" }, // quella scelta
+  chosenMaps: { type: [String], default: [] }, // mappe giocate, una per gara
+  possibleMaps: { type: [[String]], default: [] }, // proposte delle gare passate (per il rewind)
 });
 
 export default mongoose.model("Tournament", TournamentSchema);

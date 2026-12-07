@@ -24,11 +24,14 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true,
 
-    /* --- AGGIUNGI QUESTO --- */
+    /* Le regole condivise con il server sono in JavaScript (shared/) */
+    "allowJs": true,
+
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "@shared/*": ["shared/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "shared"]
 }
