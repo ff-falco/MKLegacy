@@ -1,16 +1,15 @@
-// Pre-torneo: mostra le serie iniziali (per seeding) e fa impostare le regole
-// (incremento per serie, soglia promozione/retrocessione, moltiplicatori finale)
-// prima di avviare le gare.
+// Pre-torneo: mostra i gironi della prima gara (distribuiti dal server a scaglioni
+// di seed, vedi shared/groups.js), permette di scambiare i giocatori e fa impostare
+// le regole (incremento per serie, soglia promozione/retrocessione, moltiplicatori
+// finale) prima di avviare le gare.
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
+import PreTournamentGroups from "@/components/PreTournamentGroups";
 import TierListPreview from "@/components/TierListPreview";
 import { api, errorMessage } from "@/lib/api";
-import { groupsBySeeding, serieLetter } from "@/lib/races";
-import { participantLabel } from "@shared/participants.js";
-import { racePoints } from "@shared/scoring.js";
-import type { Tournament } from "@/types";
+import { preTournamentGroups, serieLetter } from "@/lib/races";
+import type { Participant, Tournament } from "@/types";
 
 const inputClass =
   "bg-white text-black w-40 text-center border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-400";
@@ -28,10 +27,13 @@ export default function PreTournamentPage() {
     if (!code) return;
     api
       .get(code)
-      .then((t) => {
+      .then(async (t) => {
         if (!t.started) return navigate(`/tournament/${code}`);
-        setTournament(t);
-        setMultipliers(Array(Math.ceil(t.participants.length / t.stations)).fill(1));
+        if (t.reviewed) return navigate(`/racemanager/${code}`);
+        // I tornei avviati con la versione precedente non hanno i gironi salvati
+        const ready = preTournamentGroups(t.participants, t.stations) ? t : await api.distribute(code);
+        setTournament(ready);
+        setMultipliers(Array(Math.ceil(ready.participants.length / ready.stations)).fill(1));
       })
       .catch((err) => alert(errorMessage(err)));
   }, [code, navigate]);
@@ -40,7 +42,7 @@ export default function PreTournamentPage() {
     return <div className="flex items-center justify-center min-h-screen text-gray-600">Caricamento torneo...</div>;
   }
 
-  const groups = groupsBySeeding(tournament.participants, tournament.stations);
+  const groups = preTournamentGroups(tournament.participants, tournament.stations) ?? [];
   const { stations, seriesCount } = tournament;
   const maxThreshold = Math.floor(stations / 2);
 
@@ -54,6 +56,34 @@ export default function PreTournamentPage() {
         finaleincrement: multipliers,
       });
       navigate(`/racemanager/${code}`);
+    } catch (err) {
+      alert(errorMessage(err));
+    }
+  };
+
+  // Scambio subito a schermo, poi salvataggio sul server
+  const handleSwap = async (a: string, b: string) => {
+    const slotOf = (nickname: string) => tournament.participants.find((p) => p.nickname === nickname)!;
+    const [slotA, slotB] = [slotOf(a), slotOf(b)];
+    const moved = (p: Participant): Participant =>
+      p.nickname === a
+        ? { ...p, nextserie: slotB.nextserie, nextposition: slotB.nextposition }
+        : p.nickname === b
+          ? { ...p, nextserie: slotA.nextserie, nextposition: slotA.nextposition }
+          : p;
+    setTournament({ ...tournament, participants: tournament.participants.map(moved) });
+    try {
+      setTournament(await api.swap(code, a, b));
+    } catch (err) {
+      alert(errorMessage(err));
+      api.get(code).then(setTournament);
+    }
+  };
+
+  const handleResetGroups = async () => {
+    if (!window.confirm("Rifare la distribuzione iniziale? Gli scambi fatti a mano andranno persi.")) return;
+    try {
+      setTournament(await api.distribute(code));
     } catch (err) {
       alert(errorMessage(err));
     }
@@ -73,84 +103,27 @@ export default function PreTournamentPage() {
         <strong>Giocatori:</strong> {tournament.participants.length}
       </p>
       <p className="text-gray-700 mb-6 max-w-2xl text-center">
-        Qui puoi visualizzare i gruppi generati in base ai partecipanti iscritti. Puoi regolare l'incremento dei punti
-        per serie e la soglia di promozione/retrocessione prima di avviare il torneo. L'incremento e le soglie sono una
-        dimostrazione, il posizionamento attuale indica l'ordine per le qualifiche.
+        Questi sono i gironi della prima gara (qualifiche): ogni girone ha lo stesso numero di giocatori da ogni
+        scaglione di seed. Puoi scambiare i giocatori e regolare l'incremento dei punti per serie e la soglia di
+        promozione/retrocessione prima di avviare il torneo. Colori e punti accanto ai nomi sono una dimostrazione delle
+        regole; l'ordine nel girone è quello di partenza delle qualifiche.
       </p>
 
-      {/* Serie iniziali, con i punti che prenderebbe ogni posizione */}
-      <div className="grid gap-6 w-full max-w-[1400px] mb-10 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-        {groups.map((group, i) => (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-            className="bg-white rounded-2xl shadow-md p-4 border border-gray-200"
-          >
-            <h3 className="text-lg font-semibold mb-3 text-center">🎮 Elenco {i + 1}</h3>
-            <ul className="space-y-2">
-              {group.map((p, index) => {
-                const promoted = index < threshold && i !== 0;
-                const relegated = index >= group.length - threshold && i !== seriesCount - 1;
-                const bgColor = promoted ? "bg-green-100" : relegated ? "bg-red-100" : "bg-white";
-                const points = racePoints({
-                  position: index + 1,
-                  serie: i + 1,
-                  stations,
-                  seriesCount,
-                  seriesIncrement,
-                });
-                return (
-                  <li
-                    key={p.nickname}
-                    className={`p-2 rounded-md ${bgColor} text-gray-800 flex justify-between items-center border border-gray-200`}
-                  >
-                    <span>
-                      <strong>{p.seeding ? `#${p.seeding}` : "—"}</strong> {participantLabel(p)}
-                    </span>
-                    <span className="text-sm text-green-700">+ {points}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </motion.div>
-        ))}
+      {/* Gironi della prima gara: si possono scambiare i giocatori */}
+      <div className="flex flex-col sm:flex-row items-center gap-3 mb-4 text-sm text-gray-600">
+        <span>🔀 Per scambiare due giocatori trascinane uno sopra l'altro, oppure clicca prima uno e poi l'altro.</span>
+        <Button variant="outline" size="sm" onClick={handleResetGroups}>
+          ↺ Ripristina distribuzione iniziale
+        </Button>
       </div>
-
-      {/* Moltiplicatori della finale, uno per serie */}
-      <div className="bg-white rounded-2xl shadow-md p-4 border border-gray-200 w-full max-w-[1400px]">
-        <h2 className="text-2xl font-bold text-center text-gray-800 mb-6">
-          Configurazione Moltiplicatore Risultati Finali
-        </h2>
-        <p className="text-m text-center text-gray-800 mb-6">
-          Imposta il moltiplicatore di punti per ogni serie nella gara finale, per un'ultima gara avvincente! Se non si
-          vuole una finale con moltiplicatori, lasciare tutti i valori a 1.
-        </p>
-        <div
-          className="grid gap-6 w-full max-w-[1400px] mb-10"
-          style={{ gridTemplateColumns: `repeat(${multipliers.length}, 1fr)` }}
-        >
-          {multipliers.map((value, col) => (
-            <div key={col} className="border border-gray-300 rounded-lg p-4 bg-gray-50 text-center">
-              <h3 className="text-gray-700 font-semibold text-center mb-3">
-                Incremento Finale Serie {serieLetter(col)}
-              </h3>
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={value || 1}
-                onChange={(e) => {
-                  const newValue = Math.max(1, Number(e.target.value));
-                  setMultipliers((prev) => prev.map((m, i) => (i === col ? newValue : m)));
-                }}
-                className={inputClass}
-              />
-            </div>
-          ))}
-        </div>
-      </div>
+      <PreTournamentGroups
+        groups={groups}
+        stations={stations}
+        seriesCount={seriesCount}
+        seriesIncrement={seriesIncrement}
+        threshold={threshold}
+        onSwap={handleSwap}
+      />
 
       {/* Incremento per serie e soglia */}
       <div className="flex flex-col sm:flex-row items-center justify-center gap-6 my-8">
@@ -188,6 +161,37 @@ export default function PreTournamentPage() {
               ? "(Con una sola serie nessuno sale o scende)"
               : "(Seleziona i giocatori che salgono o scendono di gruppo in base al risultato)"}
           </p>
+        </div>
+      </div>
+
+      {/* Moltiplicatori della finale, uno per serie */}
+      <div className="bg-white rounded-2xl shadow-md p-4 border border-gray-200 w-full max-w-[2400px] mb-10">
+        <h2 className="text-2xl font-bold text-center text-gray-800 mb-6">
+          Configurazione Moltiplicatore Risultati Finali
+        </h2>
+        <p className="text-m text-center text-gray-800 mb-6">
+          Imposta il moltiplicatore di punti per ogni serie nella gara finale, per un'ultima gara avvincente! Se non si
+          vuole una finale con moltiplicatori, lasciare tutti i valori a 1.
+        </p>
+        <div className="flex flex-wrap justify-center gap-6 w-full mb-4">
+          {multipliers.map((value, col) => (
+            <div key={col} className="w-56 border border-gray-300 rounded-lg p-4 bg-gray-50 text-center">
+              <h3 className="text-gray-700 font-semibold text-center mb-3">
+                Incremento Finale Serie {serieLetter(col)}
+              </h3>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={value || 1}
+                onChange={(e) => {
+                  const newValue = Math.max(1, Number(e.target.value));
+                  setMultipliers((prev) => prev.map((m, i) => (i === col ? newValue : m)));
+                }}
+                className={inputClass}
+              />
+            </div>
+          ))}
         </div>
       </div>
 

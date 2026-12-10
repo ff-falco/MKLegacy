@@ -1,7 +1,6 @@
 // Logica delle gare lato frontend: fasi del torneo, composizione delle serie
 // e postazione in cui siede ogni giocatore. Le regole di punti e promozioni
 // stanno nel server (server/raceLogic.js).
-import { bySeeding } from "@shared/scoring.js";
 import type { RaceStep } from "./api";
 import type { Participant, TemporaryResult, Tournament } from "@/types";
 
@@ -37,14 +36,23 @@ export const serieLetter = (index: number) => String.fromCharCode(65 + index);
 
 /* ----------------------------- Serie ----------------------------- */
 
-/** Gruppi del pre-torneo: giocatori per seeding, a blocchi di `stations`. */
-export function groupsBySeeding<T extends { seeding: number | null }>(participants: T[], stations: number): T[][] {
-  const ordered = [...participants].sort(bySeeding);
-  const groups: T[][] = [];
-  for (let start = 0; start < ordered.length; start += stations) {
-    groups.push(ordered.slice(start, start + stations));
+/**
+ * Gironi del pre-torneo come salvati nel torneo: per girone (nextserie) e posizione
+ * (nextposition). null se non sono validi (torneo avviato con la versione
+ * precedente, che non li salvava): vanno ridistribuiti.
+ */
+export function preTournamentGroups(participants: Participant[], stations: number): Participant[][] | null {
+  const groupCount = Math.ceil(participants.length / stations);
+  const groups: Participant[][] = Array.from({ length: groupCount }, () => []);
+  const slots = new Set<string>();
+  for (const p of participants) {
+    const slot = `${p.nextserie}-${p.nextposition}`;
+    if (p.nextserie < 1 || p.nextserie > groupCount || slots.has(slot)) return null;
+    slots.add(slot);
+    groups[p.nextserie - 1].push(p);
   }
-  return groups;
+  if (groups.some((group) => group.length === 0 || group.length > stations)) return null;
+  return groups.map((group) => [...group].sort((a, b) => a.nextposition - b.nextposition));
 }
 
 /** Giocatore in una serie della gara in corso, con il risultato che si sta inserendo. */

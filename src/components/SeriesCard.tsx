@@ -12,6 +12,7 @@ interface SeriesCardProps {
   locked: boolean; // salvata e non in modifica
   waiting: boolean; // la serie precedente non è ancora salvata
   showManualScore: boolean;
+  showSeeding: boolean; // il seed ha senso solo nelle qualifiche
   onEdit: () => void;
   onRandomize: () => void;
   onChangePlayer: (nickname: string, change: Partial<SeriesPlayer>) => void;
@@ -25,6 +26,7 @@ export default function SeriesCard({
   locked,
   waiting,
   showManualScore,
+  showSeeding,
   onEdit,
   onRandomize,
   onChangePlayer,
@@ -38,7 +40,7 @@ export default function SeriesCard({
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`rounded-2xl shadow-md p-4 border border-gray-200 relative ${locked ? "bg-gray-100" : "bg-white"}`}
+      className={`w-full sm:w-96 rounded-2xl shadow-md p-4 border border-gray-200 relative ${locked ? "bg-gray-100" : "bg-white"}`}
     >
       <div className="flex justify-between items-center mb-3">
         <h3 className="text-xl font-semibold">
@@ -66,16 +68,17 @@ export default function SeriesCard({
             key={p.nickname}
             layout
             transition={{ type: "spring", stiffness: 500, damping: 30 }}
-            className="p-2 rounded-md bg-blue-50 flex justify-between items-start"
+            className="p-2 rounded-md bg-blue-50 flex items-start gap-2"
           >
-            <span className="pt-1">
-              <span className="text-xs text-gray-500 mr-1" title="Postazione">
-                🎮{row + 1}
-              </span>
-              <strong>{p.seeding ? `#${p.seeding}` : `(${p.nextposition})`}</strong> {participantLabel(p)}
+            <span className="shrink-0 whitespace-nowrap text-xs text-gray-500 pt-1.5" title="Postazione">
+              🎮{row + 1}
+            </span>
+            <span className="flex-1 min-w-0 pt-1 break-words">
+              {showSeeding && p.seeding ? <strong>#{p.seeding} </strong> : null}
+              {participantLabel(p)}
             </span>
 
-            <div className="flex gap-2 items-start">
+            <div className="shrink-0 flex gap-2 items-start">
               <select
                 value={p.currentPosition}
                 disabled={disabled}

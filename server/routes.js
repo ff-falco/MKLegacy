@@ -4,7 +4,14 @@
 import { Router } from "express";
 import Tournament from "./models/Tournament.js";
 import { assignMissingSeeds, participantKey, participantListErrors } from "../shared/participants.js";
-import { closeFinale, closeIntermediateRace, closeQualifying, prepareFinale, rewindRace } from "./raceLogic.js";
+import {
+  assignInitialGroups,
+  closeFinale,
+  closeIntermediateRace,
+  closeQualifying,
+  prepareFinale,
+  rewindRace,
+} from "./raceLogic.js";
 
 const router = Router();
 
@@ -133,15 +140,41 @@ router.post(
 
 /* ------------------------- Avvio torneo ------------------------- */
 
-// Iscrizioni chiuse → pre-torneo
+// Iscrizioni chiuse → pre-torneo, con i gironi iniziali già distribuiti
 router.patch(
   "/:code/start",
   update((t) => {
     t.started = true;
+    assignInitialGroups(t);
   }),
 );
 
-// Fine pre-torneo: serie e posizioni iniziali (dai gruppi per seeding) e regole.
+const assertPreTournament = (t) => {
+  if (!t.started || t.reviewed) throw new HttpError(400, "I gironi si possono cambiare solo nel pre-torneo");
+};
+
+// Pre-torneo: rifà la distribuzione iniziale (annulla gli scambi fatti a mano)
+router.post(
+  "/:code/distribute",
+  update((t) => {
+    assertPreTournament(t);
+    assignInitialGroups(t);
+  }),
+);
+
+// Pre-torneo: scambia di posto due giocatori (girone e posizione nel girone)
+router.patch(
+  "/:code/swap",
+  update((t, { nicknames }) => {
+    assertPreTournament(t);
+    const [a, b] = (Array.isArray(nicknames) ? nicknames : []).map((n) => t.participants.find((p) => p.nickname === n));
+    if (!a || !b) throw new HttpError(404, "Partecipante non trovato");
+    [a.nextserie, b.nextserie] = [b.nextserie, a.nextserie];
+    [a.nextposition, b.nextposition] = [b.nextposition, a.nextposition];
+  }),
+);
+
+// Fine pre-torneo: gironi definitivi (quelli mostrati nel pre-torneo) e regole.
 // `groups` è una matrice di { nickname }: riga = serie, colonna = posizione.
 router.patch(
   "/:code/review",

@@ -230,10 +230,7 @@ export default function RaceManagerPage() {
             )}
           </div>
 
-          <div
-            className="grid gap-6 w-full max-w-5xl"
-            style={{ gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))" }}
-          >
+          <div className="flex flex-wrap justify-center gap-6 w-full max-w-[2400px]">
             {groups.map((group, i) => {
               const saved = savedGroups.includes(i);
               return (
@@ -245,6 +242,7 @@ export default function RaceManagerPage() {
                   locked={saved && !editableGroups.includes(i)}
                   waiting={i > 0 && !savedGroups.includes(i - 1)}
                   showManualScore={tournament.race > 1}
+                  showSeeding={tournament.race === 1}
                   onEdit={() => toggleEditGroup(i)}
                   onRandomize={() => handleRandomize(i)}
                   onChangePlayer={(nickname, change) => handleChangePlayer(i, nickname, change)}
@@ -259,16 +257,16 @@ export default function RaceManagerPage() {
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-3xl mt-10 p-4 bg-white shadow-md rounded-2xl border border-gray-200"
+        className="w-full max-w-[2400px] mt-10 p-4 bg-white shadow-md rounded-2xl border border-gray-200"
       >
         <h2 className="text-xl font-bold mb-4">🏆 Classifica Generale</h2>
-        <ul className="columns-2 md:columns-4 gap-x-6">
+        <ul className="columns-[15rem] gap-x-6">
           {ranking.map((p, idx) => (
             <li key={p.nickname} className="flex justify-between p-2 rounded-lg bg-gray-50 break-inside-avoid mb-2">
               <span className="font-semibold">
                 {idx + 1}. {participantLabel(p)}
               </span>
-              <span className="text-blue-600 font-bold">{p.points ?? 0} pts</span>
+              <span className="text-blue-600 font-bold whitespace-nowrap ml-2">{p.points ?? 0} pts</span>
             </li>
           ))}
         </ul>

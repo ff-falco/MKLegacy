@@ -3,15 +3,30 @@
 // salvare a chi la chiama (vedi routes.js). Le formule dei punti e
 // l'ordinamento per seeding stanno in shared/scoring.js.
 //
+// Prima delle gare: assignInitialGroups (all'avvio, gironi a scaglioni di seed).
 // Sequenza delle gare (la sceglie il frontend, src/lib/races.ts):
 //   gara 1            → closeQualifying
 //   gare intermedie   → closeIntermediateRace
 //   penultima gara    → prepareFinale
 //   ultima gara       → closeFinale
 
+import { initialGroups } from "../shared/groups.js";
 import { byRanking, finalePoints, racePoints } from "../shared/scoring.js";
 
 const findParticipant = (t, nickname) => t.participants.find((p) => p.nickname === nickname);
+
+/**
+ * Gironi della prima gara: seed distribuiti a giro dal più basso, dall'ultimo girone (vedi shared/groups.js).
+ * Salva per ognuno girone (nextserie) e posizione nel girone (nextposition).
+ */
+export function assignInitialGroups(t) {
+  initialGroups(t.participants, t.stations).forEach((group, groupIndex) => {
+    group.forEach((p, positionIndex) => {
+      p.nextserie = groupIndex + 1;
+      p.nextposition = positionIndex + 1;
+    });
+  });
+}
 
 /** Punti di una gara intermedia: quelli manuali se impostati, altrimenti la formula. */
 function intermediatePoints(t, tr) {

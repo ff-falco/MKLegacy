@@ -203,7 +203,7 @@ export default function TournamentPage() {
       onDragOver={ignoreFileDrop}
       onDrop={ignoreFileDrop}
     >
-      <div className="w-full max-w-4xl bg-white rounded-2xl shadow-2xl p-8 flex flex-col items-center text-center max-h-[90vh] overflow-hidden">
+      <div className="w-full max-w-7xl bg-white rounded-2xl shadow-2xl p-8 flex flex-col items-center text-center max-h-[90vh] overflow-hidden">
         <h1 className="text-3xl font-bold mb-2">{tournament.name}</h1>
         <p className="text-gray-600 mb-4">
           <strong>Data:</strong> {tournament.date} — <strong>Giocatori previsti:</strong> {totalPlayers}

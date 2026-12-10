@@ -36,6 +36,9 @@ export const api = {
     data(http.put<Tournament>(`/${code}/participants`, { participants })),
 
   start: (code: string) => data(http.patch<Tournament>(`/${code}/start`)),
+  distribute: (code: string) => data(http.post<Tournament>(`/${code}/distribute`)),
+  swap: (code: string, nicknameA: string, nicknameB: string) =>
+    data(http.patch<Tournament>(`/${code}/swap`, { nicknames: [nicknameA, nicknameB] })),
   review: (
     code: string,
     body: {
@@ -59,6 +62,13 @@ export const api = {
 
 /** Messaggio leggibile da un errore delle chiamate. */
 export function errorMessage(err: unknown): string {
-  if (axios.isAxiosError(err)) return err.response?.data?.error ?? "Server non raggiungibile";
-  return "Errore imprevisto";
+  if (!axios.isAxiosError(err)) return "Errore imprevisto";
+  if (!err.response) return "Server non raggiungibile: controlla che il backend sia avviato (npm run dev).";
+
+  const { status, data } = err.response;
+  if (typeof data?.error === "string") return data.error;
+  if (status === 404) {
+    return "Il server non conosce questa operazione (errore 404): probabilmente sta girando una versione vecchia, riavvia npm run dev.";
+  }
+  return `Il server ha risposto con un errore (${status}).`;
 }
