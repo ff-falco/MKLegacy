@@ -68,7 +68,7 @@ export function errorMessage(err: unknown): string {
   const { status, data } = err.response;
   if (typeof data?.error === "string") return data.error;
   if (status === 404) {
-    return "Il server non conosce questa operazione (errore 404): probabilmente sta girando una versione vecchia, riavvia npm run dev.";
+    return "Il server non conosce questa operazione (errore 404): sta girando una versione vecchia del backend. In locale riavvia npm run dev; online ridistribuisci il backend (Render).";
   }
   return `Il server ha risposto con un errore (${status}).`;
 }
